@@ -25,6 +25,42 @@ class PocketCodeAIApp:
         self.video_scenarios = VideoScenarios()
         self.project = None
         self.tasks = []
+        
+        # 检查模型状态
+        self.model_status = self.check_model_status()
+        
+    def check_model_status(self):
+        """
+        检查模型状态
+        
+        Returns:
+            模型状态信息
+        """
+        try:
+            # 尝试加载默认模型
+            models = self.model_inference.get_available_models()
+            if not models:
+                # 尝试加载一个模型
+                self.model_inference.code_generation("print('Hello World')")
+                models = self.model_inference.get_available_models()
+            return f"模型状态: 正常\n可用模型: {', '.join(models) if models else '无'}"
+        except Exception as e:
+            return f"模型状态: 异常\n错误信息: {str(e)}"
+    
+    def load_project(self, project_path):
+        """
+        加载项目
+        
+        Args:
+            project_path: 项目路径
+        
+        Returns:
+            加载结果
+        """
+        # 这里实现项目加载逻辑
+        # 目前只是返回模拟结果
+        return f"项目加载功能开发中"
+
     
     def create_project(self, project_name, requirements):
         """
@@ -37,6 +73,11 @@ class PocketCodeAIApp:
         Returns:
             项目信息
         """
+        if not project_name or not project_name.strip():
+            return "错误: 项目名称不能为空"
+        if not requirements or not requirements.strip():
+            return "错误: 项目需求不能为空"
+        
         self.project = self.agent_engine.create_project(project_name, requirements)
         return f"项目创建成功: {project_name}"
     
@@ -73,12 +114,38 @@ class PocketCodeAIApp:
         获取项目状态
         
         Returns:
-            项目状态
+            项目状态和进度
         """
         status = self.agent_engine.get_project_status()
         project_info = status['project']
         agent_status = "\n".join([f"- {agent['name']}: 待处理任务 {agent['pending_tasks']}, 已完成任务 {agent['completed_tasks']}" for agent in status['agents']])
-        return f"项目名称: {project_info['name']}\n状态: {project_info['status']}\n\n智能体状态:\n{agent_status}"
+        
+        # 计算项目进度
+        total_tasks = sum(agent['pending_tasks'] + agent['completed_tasks'] for agent in status['agents'])
+        completed_tasks = sum(agent['completed_tasks'] for agent in status['agents'])
+        progress = int((completed_tasks / total_tasks) * 100) if total_tasks > 0 else 0
+        
+        project_status_str = f"项目名称: {project_info['name']}\n状态: {project_info['status']}\n进度: {progress}%\n\n智能体状态:\n{agent_status}"
+        return project_status_str, progress
+    
+    def get_agent_statuses(self):
+        """
+        获取所有智能体状态
+        
+        Returns:
+            智能体状态列表
+        """
+        shangce_status = self.agent_engine.get_agent_status('商策')
+        xixu_status = self.agent_engine.get_agent_status('析需')
+        gouzhu_status = self.agent_engine.get_agent_status('构筑')
+        tuoliang_status = self.agent_engine.get_agent_status('拓量')
+        
+        return (
+            f"状态: {shangce_status['status']}\n待处理: {shangce_status['pending_tasks']}\n已完成: {shangce_status['completed_tasks']}",
+            f"状态: {xixu_status['status']}\n待处理: {xixu_status['pending_tasks']}\n已完成: {xixu_status['completed_tasks']}",
+            f"状态: {gouzhu_status['status']}\n待处理: {gouzhu_status['pending_tasks']}\n已完成: {gouzhu_status['completed_tasks']}",
+            f"状态: {tuoliang_status['status']}\n待处理: {tuoliang_status['pending_tasks']}\n已完成: {tuoliang_status['completed_tasks']}"
+        )
     
     def generate_code(self, prompt):
         """
@@ -134,20 +201,46 @@ class PocketCodeAIApp:
             
             with gr.Tab("智能体协同"):
                 with gr.Row():
-                    with gr.Column():
+                    with gr.Column(scale=1):
                         project_name = gr.Textbox(label="项目名称")
                         requirements = gr.Textbox(label="项目需求", lines=5)
                         create_btn = gr.Button("创建项目")
                         start_btn = gr.Button("启动项目")
                         process_btn = gr.Button("处理任务")
                         status_btn = gr.Button("查看状态")
-                    with gr.Column():
+                        load_btn = gr.Button("加载项目")
+                        project_path = gr.Textbox(label="项目路径", placeholder="输入项目路径")
+                    with gr.Column(scale=1):
                         project_output = gr.Textbox(label="项目状态", lines=10)
+                
+                # 智能体展示区域
+                # 项目进度条
+                with gr.Row():
+                    gr.Markdown("## 项目进度")
+                with gr.Row():
+                    project_progress = gr.Slider(label="项目完成度", minimum=0, maximum=100, value=0, interactive=False)
+                
+                # 智能体状态
+                with gr.Row():
+                    gr.Markdown("## 智能体状态")
+                with gr.Row():
+                    with gr.Column():
+                        shangce_status = gr.Textbox(label="商策智能体", lines=3, value="状态: 就绪")
+                    with gr.Column():
+                        xixu_status = gr.Textbox(label="析需智能体", lines=3, value="状态: 就绪")
+                    with gr.Column():
+                        gouzhu_status = gr.Textbox(label="构筑智能体", lines=3, value="状态: 就绪")
+                    with gr.Column():
+                        tuoliang_status = gr.Textbox(label="拓量智能体", lines=3, value="状态: 就绪")
                 
                 create_btn.click(self.create_project, inputs=[project_name, requirements], outputs=project_output)
                 start_btn.click(self.start_project, outputs=project_output)
                 process_btn.click(self.process_tasks, outputs=project_output)
-                status_btn.click(self.get_project_status, outputs=project_output)
+                status_btn.click(
+                    fn=lambda: (self.get_project_status()[0], self.get_project_status()[1], *self.get_agent_statuses()),
+                    outputs=[project_output, project_progress, shangce_status, xixu_status, gouzhu_status, tuoliang_status]
+                )
+                load_btn.click(self.load_project, inputs=project_path, outputs=project_output)
             
             with gr.Tab("代码生成"):
                 code_prompt = gr.Textbox(label="代码提示", lines=5)
@@ -182,6 +275,12 @@ class PocketCodeAIApp:
                 - 全流程数据安全
                 - 开箱即用
                 """)
+                
+                # 模型状态显示
+                with gr.Row():
+                    gr.Markdown("## 模型状态")
+                with gr.Row():
+                    model_status_output = gr.Textbox(label="模型状态", lines=3, value=self.model_status, interactive=False)
         
         return app
     
